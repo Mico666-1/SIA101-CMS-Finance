@@ -10,6 +10,11 @@ const swaggerUi = require("swagger-ui-express");
 
 const app = express();
 const PORT = Number(process.env.PORT) || 3000;
+const DEFAULT_ALLOWED_ORIGINS = [
+  "https://sia101-cms-finance-frontend.vercel.app",
+  "http://localhost:3000",
+  "http://127.0.0.1:5500",
+];
 const ALLOWED_ORIGIN = process.env.ALLOWED_ORIGIN || "";
 const MONGODB_URI = process.env.MONGODB_URI || "mongodb://127.0.0.1:27017/idsc_finance";
 const DEFAULT_STUDENT_ID = process.env.DEFAULT_STUDENT_ID || "STU-001";
@@ -150,7 +155,7 @@ const feeItemSchema = new mongoose.Schema(
 const dueItemSchema = new mongoose.Schema(
   {
     label: { type: String, required: true, trim: true },
-    date: { type: String, required: true, trim: true }, // YYYY-MM-DD
+    date: { type: String, required: true, trim: true },
     amountCents: { type: Number, required: true, min: 0 },
   },
   { _id: false }
@@ -171,7 +176,7 @@ const financeAccountSchema = new mongoose.Schema(
 const paymentSchema = new mongoose.Schema(
   {
     studentId: { type: String, required: true, index: true, trim: true },
-    date: { type: String, required: true, trim: true }, // YYYY-MM-DD
+    date: { type: String, required: true, trim: true },
     ref: { type: String, required: true, trim: true },
     desc: { type: String, required: true, trim: true },
     method: { type: String, required: true, trim: true },
@@ -346,6 +351,10 @@ const openApiSpec = {
     description: "Student finance endpoints and staff authentication / student management / payment verification endpoints.",
   },
   servers: [
+    {
+      url: "https://sia101-cms-finance.onrender.com",
+      description: "Render production server",
+    },
     {
       url: "http://localhost:" + PORT,
       description: "Local development server",
@@ -576,28 +585,30 @@ const openApiSpec = {
 app.use(express.json());
 app.use("/api-docs", swaggerUi.serve, swaggerUi.setup(openApiSpec));
 
-const allowedOrigins = ALLOWED_ORIGIN
-  .split(",")
-  .map(function (origin) {
-    return origin.trim().replace(/\/+$/, "");
-  })
-  .filter(Boolean);
+const allowedOrigins = Array.from(
+  new Set([
+    ...DEFAULT_ALLOWED_ORIGINS,
+    ...ALLOWED_ORIGIN.split(","),
+  ])
+    .map(function (origin) {
+      return String(origin || "").trim().replace(/\/+$/, "");
+    })
+    .filter(Boolean)
+);
 
-if (allowedOrigins.length > 0) {
-  app.use(function (req, res, next) {
-    const reqOrigin = String(req.headers.origin || "").replace(/\/+$/, "");
-    if (allowedOrigins.includes(reqOrigin)) {
-      res.setHeader("Access-Control-Allow-Origin", reqOrigin);
-      res.setHeader("Vary", "Origin");
-      res.setHeader("Access-Control-Allow-Methods", "GET,POST,PATCH,OPTIONS");
-      res.setHeader("Access-Control-Allow-Headers", "Content-Type,Authorization,x-student-id");
-    }
-    if (req.method === "OPTIONS") {
-      return res.sendStatus(204);
-    }
-    next();
-  });
-}
+app.use(function (req, res, next) {
+  const reqOrigin = String(req.headers.origin || "").replace(/\/+$/, "");
+  if (reqOrigin && allowedOrigins.includes(reqOrigin)) {
+    res.setHeader("Access-Control-Allow-Origin", reqOrigin);
+    res.setHeader("Vary", "Origin");
+    res.setHeader("Access-Control-Allow-Methods", "GET,POST,PATCH,OPTIONS");
+    res.setHeader("Access-Control-Allow-Headers", "Content-Type,Authorization,x-student-id");
+  }
+  if (req.method === "OPTIONS") {
+    return res.sendStatus(204);
+  }
+  next();
+});
 
 // Serve static admin files from backend/public
 app.use(express.static(PUBLIC_DIR));
@@ -990,19 +1001,18 @@ app.get("/api/finance/admin/receipts/:id", requireStaffAuth, async function (req
 
     const payment = await Payment.findById(paymentId).lean();
     if (!payment || !payment.receiptFile) {
-      return res.status(404).json({ error: "Receipt file not found." });
+      return res.status(404).json({ error: "Receipt not found." });
     }
 
-    const resolvedUploads = path.resolve(UPLOAD_DIR);
-    const filePath = path.resolve(UPLOAD_DIR, path.basename(payment.receiptFile));
-    if (!filePath.startsWith(resolvedUploads + path.sep) || !fs.existsSync(filePath)) {
-      return res.status(404).json({ error: "Stored receipt file is missing." });
+    const safeName = path.basename(payment.receiptFile);
+    const fullPath = path.join(UPLOAD_DIR, safeName);
+    if (!fs.existsSync(fullPath)) {
+      return res.status(404).json({ error: "Receipt file missing on server." });
     }
 
-    const downloadName = payment.receiptOriginalName || path.basename(filePath);
-    res.sendFile(filePath, {
+    res.sendFile(fullPath, {
       headers: {
-        "Content-Disposition": 'inline; filename="' + downloadName.replace(/"/g, "") + '"',
+        "Content-Disposition": `inline; filename="${path.basename(payment.receiptOriginalName || safeName).replace(/"/g, "")}"`,
       },
     });
   } catch (err) {
@@ -1010,24 +1020,23 @@ app.get("/api/finance/admin/receipts/:id", requireStaffAuth, async function (req
   }
 });
 
-/* ---------- Error Handler & Startup ---------- */
+/* ---------- Error Handling & Server Startup ---------- */
 app.use(function (err, req, res, next) {
-  if (err instanceof multer.MulterError && err.code === "LIMIT_FILE_SIZE") {
+  console.error(err);
+  if (err && err.code === "LIMIT_FILE_SIZE") {
     return res.status(400).json({ error: "Receipt file must be 5 MB or smaller." });
   }
-  if (err) {
-    return res.status(400).json({ error: err.message || "Invalid request." });
+  if (err && err.message && err.message.includes("Only PNG, JPEG, WebP, or PDF")) {
+    return res.status(400).json({ error: err.message });
   }
-  res.status(500).json({ error: "Internal server error." });
+  res.status(err.status || 500).json({ error: err.message || "Internal server error." });
 });
 
 async function startServer() {
   await mongoose.connect(MONGODB_URI);
   await seedIfEmpty(DEFAULT_STUDENT_ID);
   app.listen(PORT, function () {
-    console.log("Finance API running on http://localhost:" + PORT);
-    console.log("Admin UI available at http://localhost:" + PORT + "/admin.html");
-    console.log("Swagger UI available at http://localhost:" + PORT + "/api-docs");
+    console.log("Server listening on port " + PORT);
   });
 }
 
