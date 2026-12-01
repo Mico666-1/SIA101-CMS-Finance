@@ -652,6 +652,10 @@ function normalizeDuePayload(dueInput) {
   return normalized;
 }
 
+app.get("/", function (req, res) {
+  res.status(200).send('The system is working properly.')
+})
+
 /* ---------- Auth Endpoints ---------- */
 app.post("/api/auth/login", async function (req, res, next) {
   try {
