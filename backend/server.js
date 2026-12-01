@@ -590,11 +590,11 @@ const allowedOrigins = Array.from(
     ...DEFAULT_ALLOWED_ORIGINS,
     ...ALLOWED_ORIGIN.split(","),
   ])
-    .map(function (origin) {
-      return String(origin || "").trim().replace(/\/+$/, "");
-    })
-    .filter(Boolean)
-);
+)
+  .map(function (origin) {
+    return String(origin || "").trim().replace(/\/+$/, "");
+  })
+  .filter(Boolean);
 
 app.use(function (req, res, next) {
   const reqOrigin = String(req.headers.origin || "").replace(/\/+$/, "");
