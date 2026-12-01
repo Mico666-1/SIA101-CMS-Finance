@@ -12,6 +12,9 @@
 /* Where "Back to Modules" goes. Change this to the portal's Modules page. */
 const PORTAL_URL = '../index.html#/modules';
 
+/* Live Render backend origin (no trailing slash) */
+const RENDER_BACKEND_URL = 'https://your-backend-service.onrender.com';
+
 /* ---------- 1) Helpers ---------- */
 const $ = (sel, root = document) => root.querySelector(sel);
 const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
@@ -23,9 +26,17 @@ const esc = (s) => String(s).replace(/[&<>"']/g, (c) =>
 
 const MONTHS_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'June', 'July', 'Aug', 'Sept', 'Oct', 'Nov', 'Dec'];
 const MONTHS_LONG = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
-const parts = (iso) => iso.split('-').map(Number); // [year, month, day]
-const fmtShort = (iso) => { const [y, m, d] = parts(iso); return `${MONTHS_SHORT[m - 1]} ${d}, ${y}`; };
-const fmtLong = (iso) => { const [y, m, d] = parts(iso); return `${MONTHS_LONG[m - 1]} ${d}, ${y}`; };
+const parts = (iso) => String(iso || '').split('-').map(Number); // [year, month, day]
+const fmtShort = (iso) => {
+  const [y, m, d] = parts(iso);
+  if (!y || !m || !d) return String(iso || '—');
+  return `${MONTHS_SHORT[m - 1] || ''} ${d}, ${y}`;
+};
+const fmtLong = (iso) => {
+  const [y, m, d] = parts(iso);
+  if (!y || !m || !d) return String(iso || '—');
+  return `${MONTHS_LONG[m - 1] || ''} ${d}, ${y}`;
+};
 
 const store = {
   get(key, fallback) {
@@ -40,6 +51,7 @@ const store = {
 let toastTimer;
 function toast(message) {
   const el = $('#toast');
+  if (!el) return;
   el.textContent = message;
   el.classList.add('show');
   clearTimeout(toastTimer);
@@ -49,10 +61,11 @@ function toast(message) {
 const tag = (label, cls) => `<span class="tag ${cls}">${label}</span>`;
 
 /* ---------- 2) Student & data ---------- */
-/* Runtime API origin from window.__API_BASE__, <meta name="api-base">, or same-origin ("") */
+/* Runtime API origin from window.__API_BASE__, <meta name="api-base">, or Render backend */
 const API_BASE = (
   window.__API_BASE__ ||
   $('meta[name="api-base"]')?.getAttribute('content') ||
+  RENDER_BACKEND_URL ||
   ''
 ).replace(/\/+$/, '');
 
@@ -88,11 +101,11 @@ function showSuccess(title, text = '', href = '') {
 }
 
 modal.addEventListener('click', (e) => {
-  if (e.target === modal) { modal.close(); return; }          // click on the dark backdrop
+  if (e.target === modal) { modal.close(); return; }
   const el = e.target.closest('[data-modal]');
   if (!el) return;
   modal.close();
-  if (el.dataset.href) location.hash = el.dataset.href;       // e.g. go to Payment History
+  if (el.dataset.href) location.hash = el.dataset.href;
 });
 
 const msgSlot = '<small class="field-msg" role="alert"></small>';
@@ -102,8 +115,8 @@ function setFieldError(id, message) {
   const input = $('#' + id);
   if (!input) return;
   const box = input.closest('.input');
-  const slot = box.parentElement.querySelector('.field-msg');
-  box.classList.toggle('invalid', Boolean(message));
+  const slot = box?.parentElement?.querySelector('.field-msg');
+  if (box) box.classList.toggle('invalid', Boolean(message));
   input.setAttribute('aria-invalid', String(Boolean(message)));
   if (slot) slot.textContent = message ? '*' + message : '';
 }
@@ -113,7 +126,7 @@ function showErrors(errors) {
   const ids = Object.keys(errors);
   ids.forEach((id) => setFieldError(id, errors[id]));
   const first = ids.find((id) => errors[id]);
-  if (first) $('#' + first).focus();
+  if (first) $('#' + first)?.focus();
   return Boolean(first);
 }
 
@@ -140,14 +153,23 @@ function homeView() {
     </div>`;
 }
 
-const peso = (n, d = 2) => '₱' + Number(n).toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d });
-const pesoK = (n) => (n >= 1000 ? '₱' + (n / 1000) + 'K' : '₱' + n);
+const peso = (n, d = 2) => {
+  const num = Number(n);
+  const safe = Number.isFinite(num) ? num : 0;
+  return '₱' + safe.toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d });
+};
+const pesoK = (n) => {
+  const num = Number(n);
+  const safe = Number.isFinite(num) ? num : 0;
+  return safe >= 1000 ? '₱' + (safe / 1000) + 'K' : '₱' + safe;
+};
 const todayISO = () => {
   const d = new Date();
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 };
 const daysUntil = (iso) => {
   const [y, m, d] = parts(iso);
+  if (!y || !m || !d) return 0;
   const t = new Date();
   return Math.round((new Date(y, m - 1, d) - new Date(t.getFullYear(), t.getMonth(), t.getDate())) / 86400000);
 };
@@ -164,30 +186,43 @@ const TERM_MONTHS = [
   { key: '2026-09', label: 'Sep' }, { key: '2026-10', label: 'Oct' }, { key: '2026-11', label: 'Nov' },
   { key: '2026-12', label: 'Dec' },
 ];
-const FEE_COLORS = ['var(--c1)', 'var(--c2)', 'var(--c3)', 'var(--c4)'];   // validated categorical slots 1-4
+const FEE_COLORS = ['var(--c1)', 'var(--c2)', 'var(--c3)', 'var(--c4)'];
 let financeFilter = 'all';
 
-const allPayments = () => [...finance.payments]
-  .sort((a, b) => b.date.localeCompare(a.date) || String(b.id).localeCompare(String(a.id)));
+const allPayments = () => [...(finance.payments || [])]
+  .sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')) || String(b.id || '').localeCompare(String(a.id || '')));
 
 function financeTotals() {
   const pays = allPayments();
-  const total = finance.fees.reduce((s, f) => s + f.amount, 0);
-  const sum = (status) => pays.filter((p) => p.status === status).reduce((s, p) => s + p.amount, 0);
+  const fees = Array.isArray(finance.fees) ? finance.fees : [];
+  const total = fees.reduce((s, f) => s + (Number(f.amount) || 0), 0);
+  const sum = (status) => pays.filter((p) => p.status === status).reduce((s, p) => s + (Number(p.amount) || 0), 0);
   const paid = sum('Paid');
-  return { pays, total, paid, pending: sum('Pending'), balance: Math.max(total - paid, 0), pct: total ? Math.round((paid / total) * 100) : 0 };
+  return {
+    pays,
+    total,
+    paid,
+    pending: sum('Pending'),
+    balance: Math.max(total - paid, 0),
+    pct: total > 0 ? Math.round((paid / total) * 100) : 0,
+  };
 }
 
 /* running total of verified payments, month by month (up to the current month) */
 function paymentSeries(pays) {
   const paid = pays.filter((p) => p.status === 'Paid');
-  const lastPay = paid.reduce((m, p) => (p.date.slice(0, 7) > m ? p.date.slice(0, 7) : m), '');
+  const lastPay = paid.reduce((m, p) => {
+    const ym = String(p.date || '').slice(0, 7);
+    return ym > m ? ym : m;
+  }, '');
   const lastKey = [todayISO().slice(0, 7), lastPay].sort().pop();
   let lastIdx = 0;
   TERM_MONTHS.forEach((m, i) => { if (m.key <= lastKey) lastIdx = i; });
-  let cum = paid.filter((p) => p.date.slice(0, 7) < TERM_MONTHS[0].key).reduce((s, p) => s + p.amount, 0);
+  let cum = paid.filter((p) => String(p.date || '').slice(0, 7) < TERM_MONTHS[0].key)
+    .reduce((s, p) => s + (Number(p.amount) || 0), 0);
   return TERM_MONTHS.slice(0, lastIdx + 1).map((m) => {
-    const inMonth = paid.filter((p) => p.date.slice(0, 7) === m.key).reduce((s, p) => s + p.amount, 0);
+    const inMonth = paid.filter((p) => String(p.date || '').slice(0, 7) === m.key)
+      .reduce((s, p) => s + (Number(p.amount) || 0), 0);
     cum += inMonth;
     return { ...m, inMonth, cum };
   });
@@ -209,7 +244,7 @@ function showTip(title, rows, x, y) {
   rows.forEach((r) => {
     const row = document.createElement('div');
     row.className = 'tip-row';
-    const key = document.createElement('i');             // short line key (blank when the row has no colour)
+    const key = document.createElement('i');
     key.style.background = r.color || 'transparent';
     row.append(key);
     const value = document.createElement('strong');
@@ -230,20 +265,28 @@ function hideTip() { tipEl.hidden = true; }
 /* ---- area chart: payments added up over the term ---- */
 const CH = { W: 640, H: 260, l: 56, r: 30, t: 22, b: 34 };
 const chX = (i) => CH.l + (i * (CH.W - CH.l - CH.r)) / (TERM_MONTHS.length - 1);
-const chY = (v, total) => CH.H - CH.b - (v / total) * (CH.H - CH.t - CH.b);
+const chY = (v, total) => {
+  const denom = total > 0 ? total : 1;
+  const val = Number.isFinite(Number(v)) ? Number(v) : 0;
+  return CH.H - CH.b - (val / denom) * (CH.H - CH.t - CH.b);
+};
 
 function chartSVG(series, total) {
   const { W, H, l, r, b } = CH;
+  if (!Array.isArray(series) || series.length === 0) {
+    return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="No payment progress data available"></svg>`;
+  }
+  const safeTotal = total > 0 ? total : 1;
   const last = series[series.length - 1];
-  const pts = series.map((p, i) => `${chX(i).toFixed(1)},${chY(p.cum, total).toFixed(1)}`);
-  const base = chY(0, total).toFixed(1);
-  const ticks = [0, 1, 2, 3].map((k) => (total * k) / 3);
-  const endY = chY(last.cum, total);
+  const pts = series.map((p, i) => `${chX(i).toFixed(1)},${chY(p.cum, safeTotal).toFixed(1)}`);
+  const base = chY(0, safeTotal).toFixed(1);
+  const ticks = [0, 1, 2, 3].map((k) => ((total > 0 ? total : 0) * k) / 3);
+  const endY = chY(last.cum, safeTotal);
   const labelBelow = endY < CH.t + 16;
   return `
     <svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Payments added up over the term: ${peso(last.cum, 0)} paid of ${peso(total, 0)} total tuition">
-      ${ticks.map((v) => `<line class="ch-grid${v === 0 ? ' ch-base' : ''}" x1="${l}" x2="${W - r}" y1="${chY(v, total)}" y2="${chY(v, total)}"/>
-        <text class="ch-tick" x="${l - 10}" y="${chY(v, total) + 4}" text-anchor="end">${pesoK(v)}</text>`).join('')}
+      ${ticks.map((v) => `<line class="ch-grid${v === 0 ? ' ch-base' : ''}" x1="${l}" x2="${W - r}" y1="${chY(v, safeTotal)}" y2="${chY(v, safeTotal)}"/>
+        <text class="ch-tick" x="${l - 10}" y="${chY(v, safeTotal) + 4}" text-anchor="end">${pesoK(v)}</text>`).join('')}
       <text class="ch-note" x="${l}" y="${CH.t - 8}">Total tuition ${peso(total, 0)}</text>
       ${TERM_MONTHS.map((m, i) => `<text class="ch-tick${i >= series.length ? ' ch-future' : ''}" x="${chX(i)}" y="${H - b + 22}" text-anchor="middle">${m.label}</text>`).join('')}
       <path class="ch-area" d="M${chX(0)},${base} L${pts.join(' L')} L${chX(series.length - 1)},${base} Z"/>
@@ -264,6 +307,8 @@ function initChart() {
   const svg = $('svg', wrap);
   const cross = $('#chX');
   const dot = $('#chDot');
+  if (!svg || !cross || !dot) return;
+  const safeTotal = t.total > 0 ? t.total : 1;
   const step = (CH.W - CH.l - CH.r) / (TERM_MONTHS.length - 1);
   let idx = series.length - 1;
 
@@ -271,10 +316,11 @@ function initChart() {
     idx = i;
     const p = series[i];
     const sx = chX(i);
-    const sy = chY(p.cum, t.total);
+    const sy = chY(p.cum, safeTotal);
     cross.setAttribute('x1', sx); cross.setAttribute('x2', sx); cross.style.display = '';
     dot.setAttribute('cx', sx); dot.setAttribute('cy', sy); dot.style.display = '';
     const box = svg.getBoundingClientRect();
+    if (!box.width || !box.height) return;
     showTip(`${p.label} 2026`, [
       { value: peso(p.cum, 0), label: 'Total paid so far', color: 'var(--viz-line)' },
       { value: peso(p.inMonth, 0), label: 'Paid this month' },
@@ -284,6 +330,7 @@ function initChart() {
 
   wrap.addEventListener('pointermove', (e) => {
     const box = svg.getBoundingClientRect();
+    if (!box.width) return;
     const sx = ((e.clientX - box.left) * CH.W) / box.width;
     show(Math.min(Math.max(Math.round((sx - CH.l) / step), 0), series.length - 1));
   });
@@ -297,9 +344,9 @@ function initChart() {
 
   /* fee breakdown bar: each part shows its amount on hover or keyboard focus */
   $$('.seg').forEach((seg) => {
-    const fee = finance.fees[Number(seg.dataset.fee)];
+    const fee = (finance.fees || [])[Number(seg.dataset.fee)];
     if (!fee || !t.total) return;
-    const share = Math.round((fee.amount / t.total) * 100);
+    const share = Math.round(((Number(fee.amount) || 0) / t.total) * 100);
     const open = (x, y) => showTip(fee.name, [{ value: peso(fee.amount, 0), label: `${share}% of tuition`, color: FEE_COLORS[Number(seg.dataset.fee)] }], x, y);
     seg.addEventListener('pointermove', (e) => open(e.clientX, e.clientY));
     seg.addEventListener('pointerleave', hideTip);
@@ -313,7 +360,9 @@ function initChart() {
 function balanceView() {
   const t = financeTotals();
   const series = paymentSeries(t.pays);
-  const next = finance.due.find((d) => daysUntil(d.date) >= 0) || finance.due[finance.due.length - 1];
+  const dues = Array.isArray(finance.due) ? finance.due : [];
+  const fees = Array.isArray(finance.fees) ? finance.fees : [];
+  const next = dues.find((d) => daysUntil(d.date) >= 0) || dues[dues.length - 1];
   const left = next ? daysUntil(next.date) : 0;
   const lastPaid = t.pays.find((p) => p.status === 'Paid');
   const dueLine = !next ? 'No scheduled payment due.'
@@ -322,7 +371,7 @@ function balanceView() {
     : `A payment of ${peso(next.amount, 0)} was due ${fmtLong(next.date)}`;
 
   const stats = [
-    { label: 'Total tuition', value: peso(t.total, 0), ico: 'cap', pill: finance.term.split(' · ')[0] || 'Term', tone: '' },
+    { label: 'Total tuition', value: peso(t.total, 0), ico: 'cap', pill: String(finance.term || '').split(' · ')[0] || 'Term', tone: '' },
     { label: 'Amount paid', value: peso(t.paid, 0), ico: 'check-circle', pill: `${t.pct}% paid`, tone: 'good' },
     { label: 'Balance', value: peso(t.balance, 0), ico: 'dollar', pill: t.balance ? `${100 - t.pct}% left` : 'All clear', tone: t.balance ? 'warn' : 'good' },
     { label: 'Next due', value: t.balance && next ? fmtShort(next.date).replace(/, \d{4}$/, '') : '—',
@@ -393,18 +442,18 @@ function balanceView() {
       <section class="card fin-card">
         <h2>Fee breakdown</h2>
         <p class="sub">Total assessed ${peso(t.total, 0)}</p>
-        <div class="segbar" role="img" aria-label="Fee breakdown: ${finance.fees.map((f) => `${f.name} ${peso(f.amount, 0)}`).join(', ')}">
-          ${finance.fees.map((f, i) => `<span class="seg" tabindex="0" data-fee="${i}" style="flex:${f.amount};background:${FEE_COLORS[i]}" aria-label="${f.name} ${peso(f.amount, 0)}, ${t.total ? Math.round((f.amount / t.total) * 100) : 0}%"></span>`).join('')}
+        <div class="segbar" role="img" aria-label="Fee breakdown: ${fees.map((f) => `${f.name} ${peso(f.amount, 0)}`).join(', ')}">
+          ${fees.map((f, i) => `<span class="seg" tabindex="0" data-fee="${i}" style="flex:${Number(f.amount) || 0};background:${FEE_COLORS[i % FEE_COLORS.length]}" aria-label="${f.name} ${peso(f.amount, 0)}, ${t.total ? Math.round(((Number(f.amount) || 0) / t.total) * 100) : 0}%"></span>`).join('')}
         </div>
-        <ul class="fee-list">${finance.fees.map((f, i) => `
-          <li><i class="sw" style="background:${FEE_COLORS[i]}"></i><span class="fee-name">${esc(f.name)}</span><span class="fee-amt">${peso(f.amount, 0)}</span><span class="fee-pc">${t.total ? Math.round((f.amount / t.total) * 100) : 0}%</span></li>`).join('')}
+        <ul class="fee-list">${fees.map((f, i) => `
+          <li><i class="sw" style="background:${FEE_COLORS[i % FEE_COLORS.length]}"></i><span class="fee-name">${esc(f.name)}</span><span class="fee-amt">${peso(f.amount, 0)}</span><span class="fee-pc">${t.total ? Math.round(((Number(f.amount) || 0) / t.total) * 100) : 0}%</span></li>`).join('')}
         </ul>
       </section>
 
       <section class="card fin-card">
       <h2>Upcoming dues</h2>
       <p class="sub">Your payment schedule</p>
-      <ul class="due-list">${finance.due.map((d) => {
+      <ul class="due-list">${dues.map((d) => {
         const n = daysUntil(d.date);
         return `<li><span class="due-date">${icon('calendar')}${fmtLong(d.date)}</span><span class="due-name">${esc(d.label)}</span><strong>${peso(d.amount, 0)}</strong>
           <span class="pill ${n < 0 ? 'bad' : n <= 14 ? 'warn' : ''}">${n < 0 ? 'Overdue' : n === 0 ? 'Due today' : `${n} day${n === 1 ? '' : 's'} left`}</span></li>`;
@@ -416,11 +465,11 @@ function balanceView() {
 
 const payRow = (p) => `
   <div class="pay-row">
-    <div class="pay-desc"><strong>${esc(p.desc)}</strong><small>${esc(p.ref)}<span class="only-phone"> · ${fmtShort(p.date)} · ${esc(p.method)}</span></small></div>
+    <div class="pay-desc"><strong>${esc(p.desc || '')}</strong><small>${esc(p.ref || '')}<span class="only-phone"> · ${fmtShort(p.date)} · ${esc(p.method || '')}</span></small></div>
     <span class="pay-date">${fmtShort(p.date)}</span>
-    <span class="pay-method">${esc(p.method)}</span>
+    <span class="pay-method">${esc(p.method || '')}</span>
     <span class="pay-amt">${peso(p.amount)}</span>
-    <span class="pay-status">${tag(p.status.toUpperCase(), p.status.toLowerCase())}</span>
+    <span class="pay-status">${tag(String(p.status || '').toUpperCase(), String(p.status || '').toLowerCase())}</span>
   </div>`;
 
 function historyView() {
@@ -440,7 +489,7 @@ function historyView() {
 function renderHistory() {
   const box = $('#payList');
   if (!box) return;
-  const rows = financeTotals().pays.filter((p) => financeFilter === 'all' || p.status.toLowerCase() === financeFilter);
+  const rows = financeTotals().pays.filter((p) => financeFilter === 'all' || String(p.status || '').toLowerCase() === financeFilter);
   box.innerHTML = rows.length ? rows.map(payRow).join('') : stateCard({
     ico: icon('file'), title: 'No payments found.', text: 'Payments you submit will show up here.',
     actions: '<a class="btn btn-sm" href="#/proof">Submit proof of payment</a>',
@@ -492,6 +541,7 @@ const view = $('#view');
 const screens = { '': homeView, balance: balanceView, history: historyView, proof: proofView };
 
 function route() {
+  if (!view) return;
   const page = location.hash.replace(/^#\/?/, '');
   if (!(page in screens)) { location.replace('#/'); return; }
 
@@ -504,16 +554,16 @@ function route() {
 }
 
 /* ---------- 5) Events ---------- */
-view.addEventListener('click', (e) => {
+view?.addEventListener('click', (e) => {
   const chip = e.target.closest('[data-fstatus]');
-  if (chip) {                                       // Payment History filter
+  if (chip) {
     financeFilter = chip.dataset.fstatus;
     $$('[data-fstatus]').forEach((c) => c.setAttribute('aria-pressed', String(c === chip)));
     renderHistory();
     return;
   }
   const el = e.target.closest('[data-action="chart-view"]');
-  if (el) {                                         // Chart / Table switch
+  if (el) {
     const table = el.dataset.mode === 'table';
     $('#chartWrap').hidden = table;
     $('#chartTable').hidden = !table;
@@ -522,29 +572,31 @@ view.addEventListener('click', (e) => {
   }
 });
 
-view.addEventListener('change', (e) => {
+view?.addEventListener('change', (e) => {
   const t = e.target;
-  if (t.id === 'pfFile') {                          // receipt preview
+  if (t.id === 'pfFile') {
     const box = $('#pfPreview');
     const file = t.files[0];
-    box.replaceChildren();
-    if (file && file.type.startsWith('image/')) {
-      const img = document.createElement('img');
-      img.src = URL.createObjectURL(file);
-      img.alt = 'Receipt preview';
-      box.append(img);
-    } else if (file) {
-      box.textContent = file.name;
+    if (box) {
+      box.replaceChildren();
+      if (file && file.type.startsWith('image/')) {
+        const img = document.createElement('img');
+        img.src = URL.createObjectURL(file);
+        img.alt = 'Receipt preview';
+        box.append(img);
+      } else if (file) {
+        box.textContent = file.name;
+      }
     }
   }
-  if (t.closest('.input.invalid')) setFieldError(t.id, '');   // a red error clears when the field changes
+  if (t.closest('.input.invalid')) setFieldError(t.id, '');
 });
 
-view.addEventListener('input', (e) => {
+view?.addEventListener('input', (e) => {
   if (e.target.closest('.input.invalid')) setFieldError(e.target.id, '');
 });
 
-view.addEventListener('submit', async (e) => {
+view?.addEventListener('submit', async (e) => {
   e.preventDefault();
   if (e.target.id !== 'proofForm') return;
 
@@ -582,10 +634,12 @@ view.addEventListener('submit', async (e) => {
       method: 'POST',
       body: formData,
     });
-    const data = await res.json();
+    const text = await res.text();
+    let data = {};
+    try { data = text ? JSON.parse(text) : {}; } catch { data = {}; }
 
     if (!res.ok) {
-      toast(data.error || 'Could not submit proof of payment.');
+      toast(data.error || `Could not submit proof of payment (${res.status}).`);
       return;
     }
 
@@ -606,7 +660,7 @@ async function loadFinanceData() {
     ]);
 
     if (!finRes.ok || !payRes.ok) {
-      throw new Error('Failed to load finance records from server.');
+      throw new Error(`Failed to load finance records (${finRes.status}/${payRes.status}).`);
     }
 
     const finData = await finRes.json();
@@ -615,16 +669,17 @@ async function loadFinanceData() {
     if (finData.student) {
       student = finData.student;
     }
-    if (finData.finance) {
-      finance = {
-        ...finData.finance,
-        payments: Array.isArray(payData.payments)
-          ? payData.payments
-          : Array.isArray(payData)
-            ? payData
-            : [],
-      };
-    }
+    const rawFin = finData.finance || finData;
+    finance = {
+      term: rawFin.term || '',
+      fees: Array.isArray(rawFin.fees) ? rawFin.fees : [],
+      due: Array.isArray(rawFin.due) ? rawFin.due : [],
+      payments: Array.isArray(payData.payments)
+        ? payData.payments
+        : Array.isArray(payData)
+          ? payData
+          : [],
+    };
   } catch (err) {
     console.error(err);
     toast('Unable to connect to the finance server.');
@@ -634,7 +689,10 @@ async function loadFinanceData() {
 /* Start */
 async function init() {
   await loadFinanceData();
-  $('#userLabel').textContent = (student.name || 'Student').trim().split(/\s+/)[0] || 'Student';
+  const userLabel = $('#userLabel');
+  if (userLabel) {
+    userLabel.textContent = (student.name || 'Student').trim().split(/\s+/)[0] || 'Student';
+  }
   window.addEventListener('hashchange', route);
   route();
 }
