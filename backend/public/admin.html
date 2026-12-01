@@ -1,0 +1,411 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>IDSC Finance — Admin & Cashier Console</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --panel: #1e293b;
+      --panel-2: #162032;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --border: #334155;
+      --accent: #38bdf8;
+      --accent-text: #082f49;
+      --ok: #22c55e;
+      --warn: #f59e0b;
+      --bad: #ef4444;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.45;
+    }
+
+    .topbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 14px 20px;
+      background: var(--panel);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 700;
+      font-size: 16px;
+    }
+
+    .badge {
+      font-size: 11px;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: rgba(56, 189, 248, 0.16);
+      color: var(--accent);
+      border: 1px solid rgba(56, 189, 248, 0.35);
+    }
+
+    .staff-bar {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 13px;
+      color: var(--muted);
+    }
+
+    .container {
+      max-width: 1240px;
+      margin: 24px auto;
+      padding: 0 18px 40px;
+    }
+
+    .login-card {
+      max-width: 420px;
+      margin: 48px auto;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 24px;
+    }
+
+    .login-card h1 {
+      margin: 0 0 6px;
+      font-size: 20px;
+    }
+
+    .login-card p {
+      margin: 0 0 18px;
+      color: var(--muted);
+      font-size: 13px;
+    }
+
+    .tabs {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 18px;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 10px;
+    }
+
+    .tab-btn {
+      background: transparent;
+      color: var(--muted);
+      border: 1px solid transparent;
+      padding: 8px 14px;
+      border-radius: 8px;
+      cursor: pointer;
+      font-weight: 600;
+    }
+
+    .tab-btn.active {
+      background: var(--panel);
+      color: var(--text);
+      border-color: var(--border);
+    }
+
+    .grid-2 {
+      display: grid;
+      grid-template-columns: 1fr 1.35fr;
+      gap: 18px;
+      align-items: start;
+    }
+
+    @media (max-width: 900px) {
+      .grid-2 { grid-template-columns: 1fr; }
+    }
+
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 18px;
+      margin-bottom: 18px;
+    }
+
+    .card h2, .card h3 {
+      margin: 0 0 12px;
+      font-size: 16px;
+    }
+
+    .field {
+      margin-bottom: 12px;
+    }
+
+    .field label {
+      display: block;
+      font-size: 12px;
+      color: var(--muted);
+      margin-bottom: 4px;
+    }
+
+    input, select, textarea {
+      width: 100%;
+      padding: 8px 10px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--panel-2);
+      color: var(--text);
+      font-size: 13px;
+    }
+
+    textarea {
+      min-height: 76px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 12px;
+    }
+
+    .row-2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+
+    .toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 12px;
+    }
+
+    .btn {
+      padding: 8px 14px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--panel-2);
+      color: var(--text);
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .btn-primary {
+      background: var(--accent);
+      color: var(--accent-text);
+      border-color: var(--accent);
+    }
+
+    .btn-ok {
+      background: rgba(34, 197, 94, 0.16);
+      color: #86efac;
+      border-color: rgba(34, 197, 94, 0.4);
+    }
+
+    .btn-bad {
+      background: rgba(239, 68, 68, 0.16);
+      color: #fca5a5;
+      border-color: rgba(239, 68, 68, 0.4);
+    }
+
+    .btn-sm {
+      padding: 5px 10px;
+      font-size: 12px;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13px;
+    }
+
+    th, td {
+      padding: 9px 10px;
+      border-bottom: 1px solid var(--border);
+      text-align: left;
+      vertical-align: top;
+    }
+
+    th {
+      color: var(--muted);
+      font-size: 12px;
+      font-weight: 600;
+    }
+
+    .status-pill {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 700;
+    }
+
+    .status-Paid { background: rgba(34, 197, 94, 0.18); color: #86efac; }
+    .status-Pending { background: rgba(245, 158, 11, 0.18); color: #fcd34d; }
+    .status-Rejected { background: rgba(239, 68, 68, 0.18); color: #fca5a5; }
+
+    .toast {
+      position: fixed;
+      right: 18px;
+      bottom: 18px;
+      max-width: 360px;
+      padding: 12px 16px;
+      border-radius: 10px;
+      background: var(--panel);
+      border: 1px solid var(--accent);
+      color: var(--text);
+      font-size: 13px;
+      box-shadow: 0 10px 25px rgba(0, 0, 0, 0.35);
+      display: none;
+      z-index: 50;
+    }
+
+    .hidden { display: none !important; }
+    .muted { color: var(--muted); font-size: 12px; }
+    .actions-cell { display: flex; flex-wrap: wrap; gap: 6px; }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span>IDSC Finance Admin</span>
+      <span class="badge">CMS Module</span>
+    </div>
+    <div id="staffBar" class="staff-bar hidden">
+      <span id="staffLabel"></span>
+      <button id="logoutBtn" class="btn btn-sm" type="button">Sign Out</button>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- Login View -->
+    <section id="loginSection" class="login-card">
+      <h1>Staff Sign In</h1>
+      <p>Sign in with your finance admin or cashier account to manage students and verify payment proofs.</p>
+      <form id="loginForm">
+        <div class="field">
+          <label for="loginEmail">Email</label>
+          <input id="loginEmail" name="email" type="email" value="admin@idsc.edu.ph" required />
+        </div>
+        <div class="field">
+          <label for="loginPassword">Password</label>
+          <input id="loginPassword" name="password" type="password" placeholder="Enter password" required />
+        </div>
+        <button class="btn btn-primary" type="submit" style="width: 100%;">Sign In</button>
+      </form>
+    </section>
+
+    <!-- Dashboard View -->
+    <section id="dashboardSection" class="hidden">
+      <div class="tabs">
+        <button id="tabStudents" class="tab-btn active" type="button">Students & Fees</button>
+        <button id="tabPayments" class="tab-btn" type="button">Payment Proofs & Verification</button>
+      </div>
+
+      <!-- Students Tab -->
+      <div id="studentsTab" class="grid-2">
+        <div class="card">
+          <h2 id="studentFormTitle">Create Student Finance Account</h2>
+          <form id="studentForm">
+            <div class="row-2">
+              <div class="field">
+                <label for="studentIdInput">Student ID</label>
+                <input id="studentIdInput" name="studentId" type="text" placeholder="STU-002" required />
+              </div>
+              <div class="field">
+                <label for="programInput">Program</label>
+                <input id="programInput" name="program" type="text" value="BSIT" />
+              </div>
+            </div>
+            <div class="field">
+              <label for="studentNameInput">Student Full Name</label>
+              <input id="studentNameInput" name="studentName" type="text" placeholder="Maria Santos" required />
+            </div>
+            <div class="field">
+              <label for="termInput">Academic Term</label>
+              <input id="termInput" name="term" type="text" value="1st Semester · A.Y. 2026-2027" required />
+            </div>
+            <div class="field">
+              <label for="feesJsonInput">Fees (JSON array: [{"name":"Tuition","amount":30000}])</label>
+              <textarea id="feesJsonInput" name="feesJson">[{"name":"Tuition","amount":30000},{"name":"Miscellaneous","amount":5000}]</textarea>
+            </div>
+            <div class="field">
+              <label for="dueJsonInput">Due Dates (JSON array: [{"label":"Down payment","date":"2026-12-15","amount":10000}])</label>
+              <textarea id="dueJsonInput" name="dueJson">[{"label":"Down payment","date":"2026-12-15","amount":10000}]</textarea>
+            </div>
+            <div class="actions-cell">
+              <button id="saveStudentBtn" class="btn btn-primary" type="submit">Save Student Account</button>
+              <button id="resetStudentFormBtn" class="btn" type="button">Reset Form</button>
+            </div>
+          </form>
+        </div>
+
+        <div class="card">
+          <div class="toolbar">
+            <h2>Student Accounts</h2>
+            <div class="actions-cell">
+              <input id="studentSearchInput" type="search" placeholder="Search ID, name, term..." style="width: 200px;" />
+              <button id="refreshStudentsBtn" class="btn btn-sm" type="button">Refresh</button>
+            </div>
+          </div>
+          <div style="overflow-x: auto;">
+            <table>
+              <thead>
+                <tr>
+                  <th>Student</th>
+                  <th>Term</th>
+                  <th>Fees / Paid / Balance</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody id="studentsTableBody">
+                <tr><td colspan="4" class="muted">Loading students...</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- Payments Tab -->
+      <div id="paymentsTab" class="card hidden">
+        <div class="toolbar">
+          <h2>Student Payments & Proofs</h2>
+          <div class="actions-cell">
+            <select id="paymentStatusFilter" style="width: 140px;">
+              <option value="all">All Statuses</option>
+              <option value="Pending" selected>Pending</option>
+              <option value="Paid">Paid</option>
+              <option value="Rejected">Rejected</option>
+            </select>
+            <input id="paymentStudentFilter" type="text" placeholder="Filter Student ID" style="width: 150px;" />
+            <button id="refreshPaymentsBtn" class="btn btn-sm" type="button">Refresh</button>
+          </div>
+        </div>
+        <div style="overflow-x: auto;">
+          <table>
+            <thead>
+              <tr>
+                <th>Date / Ref</th>
+                <th>Student</th>
+                <th>Method & Desc</th>
+                <th>Amount</th>
+                <th>Status</th>
+                <th>Receipt</th>
+                <th>Verify</th>
+              </tr>
+            </thead>
+            <tbody id="paymentsTableBody">
+              <tr><td colspan="7" class="muted">Loading payments...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <div id="toast" class="toast"></div>
+  <script src="/admin.js"></script>
+</body>
+</html>
